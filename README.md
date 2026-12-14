@@ -1,66 +1,60 @@
-# Basketball Shot-Quality Grading & Tactical Relocation Engine
+# NBA Shot Selection & Spatial Value Analysis
 
-An end-to-end machine learning and continuous optimization system built from scratch in **Python** and **NumPy** on real NBA shot logs. The project evaluates shot make probability from spatial and contextual game features and recommends higher-expected-value (xPts) shooting locations on the court.
+A data-driven machine learning and spatial optimisation project evaluating shot quality and shot-location efficiency in professional basketball.
+
+---
 
 ## Overview
 
-In modern basketball analytics, evaluating shot selection requires answering two connected questions:
+In modern basketball analytics, evaluating a player's shot selection goes beyond raw field goal percentage. A shot's true value depends on both the **probability of making the shot** ($p_{\text{make}}$) and its **point value** (2 vs. 3 points), yielding an **Expected Points (EP)** metric:
 
-1. **Shot Quality:** Given court coordinates, defender proximity, shot clock, and situational context, how likely is a shot to go in?
-2. **Tactical Relocation:** If a player takes a low-value shot, where nearby on the court could they reposition to maximize expected points while respecting realistic movement constraints?
+$$
+\text{EP} = p_{\text{make}} \times \text{Shot Value}
+$$
 
-Rather than relying on high-level ML black boxes, this repository implements both the probabilistic classifier and the non-convex spatial optimizers directly in **NumPy** to highlight gradient dynamics, regularization, and local-optima behavior.
+This project builds a baseline logistic regression shot-probability model from scratch using historical shot-tracking coordinates and contextual features, then uses spatial hill-climbing optimisation to identify higher-value floor locations for missed shots while enforcing realistic court-spacing constraints.
 
-## Key Engineering Components
+---
 
-### 1. Shot-Quality Classifier (From Scratch in NumPy)
+## Features & Methodology
 
-* **Model:** L2-Regularised Logistic Regression predicting shot make probability $P(\text{make} \mid \mathbf{x})$ and expected points $\text{xPts} = V_{\text{shot}} \cdot P(\text{make} \mid \mathbf{x})$ (accounting for 2-point vs. 3-point boundaries).
-* **Optimization:** Trained via **Mini-Batch Gradient Descent with Momentum**, smoothing noisy mini-batch updates and accelerating convergence across correlated spatial and defender-distance features.
-* **Validation:** Evaluated on held-out shot logs for probability calibration and discrimination across distinct court zones (restricted area, mid-range, corner three, and above-the-break three).
+* **Exploratory & Spatial Data Pipeline:** Parses shot coordinates (`LOC_X`, `LOC_Y`), shot distances, shot types (2PT vs. 3PT), and game context (`PERIOD`, `MINUTES_REMAINING`, `SECONDS_REMAINING`, `SHOT_TYPE`) across historical NBA shot logs.
+* **Custom Logistic Regression Model:** Implements binary cross-entropy loss, gradient descent, and L2 regularisation from scratch in NumPy—alongside a baseline linear classifier and a random-restart warm-start solver—to estimate make probabilities ($p_{\text{make}}$) on unseen test games.
+* **Spatial Shot-Relocation Optimiser:** Uses greedy hill-climbing search across court coordinates to evaluate whether missed shots could have achieved higher Expected Points ($\text{EP}$) from nearby legal positions on the floor.
+* **Sensitivity & Constraint Guardrails:** Evaluates model robustness under varying regularisation strengths ($\lambda$) and applies spacing/distance constraints so recommended shot relocations remain physically realistic.
 
-### 2. Tactical Court-Relocation Optimizer
+---
 
-* **Formulation:** Casts off-ball/on-ball repositioning as a constrained continuous optimization problem over court coordinates $(x, y)$, balancing expected-point gain against movement distance penalties and court boundaries.
-* **Algorithms Compared:**
-  * **Steepest-Ascent Hill Climbing:** Follows local objective gradients from the original shot coordinate; fast, but susceptible to getting trapped in local optima (e.g., settling just inside the 3-point arc instead of stepping out for higher expected value).
-  * **Random-Restart Hill Climbing:** Launches multiple perturbed trajectories across feasible court regions to escape local optima and recover globally stronger shooting spots.
+## Project Structure & Notebook Contents
 
-## Repository Structure
+The main analysis is contained in the Jupyter Notebook (`shot_quality_relocation.ipynb`), structured into the following sections:
 
-```text
-nba-shot-quality-relocation/
-├── README.md
-├── model.py                  # From-scratch Regularised Logistic Regression + Momentum GD
-├── optimizer.py              # Steepest-Ascent & Random-Restart Hill Climbing relocation engine
-├── visualize.py              # Half-court expected-value heatmaps & relocation trajectory plots
-└── figures/
-    ├── court_ev_heatmap.png
-    ├── relocation_paths.png
-    └── training_convergence.png
-```
+1. **Data Loading & Preprocessing:** Cleans shot coordinates, extracts contextual features, and splits data chronologically into training and unseen test sets to prevent data leakage.
+2. **Model Implementation:** Houses the NumPy-based logistic regression classifier, linear baseline, evaluation metrics (Accuracy, Precision, Recall, F1-Score, Log-Loss), and the spatial hill-climbing relocation algorithm.
+3. **Experiments & Evaluation:**
+   * *Experiment 1:* Compares convergence and classification performance across the linear baseline, standard logistic regression, and random-restart warm-start logistic regression on unseen test shots.
+   * *Experiment 2:* Evaluates Expected Points ($\text{EP}$) gains and relocation behaviour under varying spatial constraints and regularisation settings.
+4. **Visualisations:**
+   * **Figure 1 (`convergence_and_calibration.png`):** Training loss convergence curves and probability calibration / performance comparison across models.
+   * **Figure 2 (`shot_relocation_court_map.png`):** Half-court spatial plot illustrating original missed shot locations versus their optimised higher-EP target coordinates.
 
-## Quickstart
+---
+
+## Requirements & Setup
+
+To run the notebook locally, ensure you have Python 3.8+ and the following standard scientific libraries installed:
 
 ```bash
-# Clone the repository
-git clone https://github.com/<your-username>/nba-shot-quality-relocation.git
-cd nba-shot-quality-relocation
-
-# Install dependencies
-pip install numpy pandas matplotlib
-
-# Run training, relocation optimization, and figure generation
-python visualize.py
+pip install numpy pandas matplotlib jupyter
 ```
 
-## Visual Highlights
+### Running the Analysis
 
-* **Half-Court Shot-Quality & Expected-Value Heatmap (`figures/court_ev_heatmap.png`):** Visualizes predicted make probability and expected points across court zones, highlighting the efficiency drop in deep mid-range areas versus the rim and 3-point arc.
-* **Tactical Relocation Paths (`figures/relocation_paths.png`):** Compares single-start Steepest-Ascent trajectories against Random-Restart Hill Climbing paths, illustrating how multi-start search escapes local optima across the 3-point line.
-* **Convergence Diagnostics (`figures/training_convergence.png`):** Tracks mini-batch loss decay under momentum alongside objective gain across hill-climbing iterations.
+1. Clone this repository and navigate to the project directory.
+2. Place the shot log dataset (`nba_shots.csv` or equivalent shot coordinate dataset) in the `data/` directory.
+3. Launch Jupyter Notebook:
 
-## Tech Stack
-
-* **Core Computation:** Python, NumPy, Pandas
-* **Visualization:** Matplotlib
+   ```bash
+   jupyter notebook shot_quality_relocation.ipynb
+   ```
+4. Run all cells sequentially to reproduce the model training, evaluation tables, and the two court/convergence figures.
